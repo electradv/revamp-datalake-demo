@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo mocada — Perspective (Pivot) — US 63584</title>
+
+  <!-- Perspective v4.5.1 (@perspective-dev / OpenJS Foundation) — temas + i18n PT-BR -->
+  <!-- crossorigin="anonymous" é obrigatório p/ o viewer detectar temas vindos de CDN cross-origin -->
+  <link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/@perspective-dev/viewer@4.5.1/dist/css/themes.css" />
+  <link rel="stylesheet" crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/@perspective-dev/viewer@4.5.1/dist/css/intl/pt.css" />
+
+  <style>
+    :root { --svc-azul: #0c64c0; --svc-azul-escuro: #0a4f99; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    body { display: flex; flex-direction: column; background: #f4f6f9; }
+
+    header.demo {
+      background: linear-gradient(90deg, var(--svc-azul-escuro), var(--svc-azul));
+      color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    }
+    header.demo h1 { font-size: 15px; margin: 0; font-weight: 600; }
+    header.demo .sub { font-size: 12px; opacity: .9; }
+    .badge { background: #ffd54a; color: #5b3d00; font-size: 11px; font-weight: 700;
+      padding: 3px 8px; border-radius: 10px; letter-spacing: .3px; white-space: nowrap; }
+
+    nav.controls {
+      display: flex; gap: 18px; flex-wrap: wrap; align-items: center;
+      padding: 8px 16px; background: #fff; border-bottom: 1px solid #e2e8f0;
+    }
+    nav.controls .grp { display: flex; align-items: center; gap: 6px; }
+    nav.controls .lbl { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: .5px; margin-right: 2px; }
+    nav.controls button {
+      font-size: 12.5px; padding: 5px 11px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b;
+      border-radius: 6px; cursor: pointer; transition: all .12s;
+    }
+    nav.controls button:hover { border-color: var(--svc-azul); color: var(--svc-azul); }
+    nav.controls button.active { background: var(--svc-azul); color: #fff; border-color: var(--svc-azul); }
+    nav.controls .sep { width: 1px; height: 22px; background: #e2e8f0; }
+
+    main { flex: 1; min-height: 0; position: relative; }
+    /* O tema Pro aplica fonte monoespaçada ("cara de DOS") no próprio perspective-viewer,
+       e o grid herda. Sobrescrevo por sans-serif com !important (mesmo seletor → ganha).
+       tabular-nums mantém os números alinhados. font-size 16px (grid usa 1em herdado). */
+    perspective-viewer {
+      position: absolute; inset: 0;
+      font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+      font-variant-numeric: tabular-nums;
+      font-size: 14px !important;
+      --psp-button--font-size: 14px;
+      --psp-column-selector--font-size: 14px;
+      --psp-datagrid--row--height: 26px;   /* linhas com mais respiro (cascateia p/ o shadow) */
+    }
+
+    #erro {
+      display: none; position: absolute; inset: 0; padding: 32px; background: #fff;
+      color: #b91c1c; font-size: 14px; line-height: 1.6; overflow: auto;
+    }
+    #erro code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; }
+    footer.nota { font-size: 11px; color: #64748b; padding: 6px 16px; background: #fff; border-top: 1px solid #e2e8f0; }
+    footer.nota b { color: #334155; }
+  </style>
+</head>
+<body data-theme="light">
+  <header class="demo">
+    <h1>Pivot Table — Perspective (open source, Apache-2.0)</h1>
+    <span class="sub">Demo mocada · comparável à POC do Flexmonster · Widget Digital Obeya — US 63584</span>
+    <span class="badge">DADOS FICTÍCIOS · SEM BACKEND</span>
+  </header>
+
+  <nav class="controls">
+    <div class="grp">
+      <span class="lbl">Gráfico</span>
+      <button data-plugin="Datagrid" class="active">Tabela</button>
+      <button data-plugin="Y Bar">Barras</button>
+      <button data-plugin="Y Line">Linhas</button>
+      <button data-plugin="Sunburst">Pizza*</button>
+      <button data-plugin="Treemap">Treemap</button>
+    </div>
+    <div class="sep"></div>
+    <div class="grp">
+      <span class="lbl">Pivot</span>
+      <button data-pivot="area" class="active">Área × Mês</button>
+      <button data-pivot="planta">Planta × Mês</button>
+      <button data-pivot="turno">Planta × Turno</button>
+    </div>
+    <div class="sep"></div>
+    <div class="grp">
+      <span class="lbl">Drill</span>
+      <button id="btn-flat">Ver registros</button>
+      <button id="btn-pivot">Voltar ao pivot</button>
+    </div>
+    <div class="sep"></div>
+    <div class="grp">
+      <span class="lbl">Tema</span>
+      <button data-tema="Pro Light" class="active">Claro</button>
+      <button data-tema="Pro Dark">Escuro</button>
+    </div>
+  </nav>
+
+  <main>
+    <perspective-viewer id="viewer"></perspective-viewer>
+    <div id="erro"></div>
+  </main>
+
+  <footer class="nota">
+    <b>* Pizza</b> = Perspective não tem pizza plana nativa; usamos <b>Sunburst</b> (donut hierárquico, mesma leitura de proporção).
+    Agregação roda no browser (WASM). Expandir grupos na tabela é o drill nativo; “Ver registros” é drill-through por filtro.
+  </footer>
+
+  <script type="module">
+    // Builds /dist/cdn/ (uso sem bundler) — padrão oficial da doc do Perspective v4
+    import "https://cdn.jsdelivr.net/npm/@perspective-dev/viewer@4.5.1/dist/cdn/perspective-viewer.js";
+    import "https://cdn.jsdelivr.net/npm/@perspective-dev/viewer-datagrid@4.5.1/dist/cdn/perspective-viewer-datagrid.js";
+    import "https://cdn.jsdelivr.net/npm/@perspective-dev/viewer-charts@4.5.1/dist/cdn/perspective-viewer-charts.js";
+    import perspective from "https://cdn.jsdelivr.net/npm/@perspective-dev/client@4.5.1/dist/cdn/perspective.js";
+
+    /* ---------- Dados mocados (formato real do módulo SOC/BOS + coluna Planta) ---------- */
+    // PRNG determinístico (LCG) para a demo gerar sempre os mesmos dados.
+    let _seed = 20260619;
+    const rnd = () => { _seed = (_seed * 1103515245 + 12345) & 0x7fffffff; return _seed / 0x7fffffff; };
+    const pick = (a) => a[Math.floor(rnd() * a.length)];
+    const int = (min, max) => min + Math.floor(rnd() * (max - min + 1));
+    const pad = (n) => String(n).padStart(2, "0");
+
+    const PLANTAS = ["Planta Curitiba (CWB)", "Planta Capivari (CAO)", "Planta Bahrain (BIC)", "Planta Manaus (MAO)"];
+    const AREAS = {
+      "Produção":   ["Montagem", "Embalagem"],
+      "Logística":  ["Recebimento", "Expedição"],
+      "Qualidade":  ["Inspeção", "Laboratório"],
+      "Manutenção": ["Preventiva", "Corretiva"],
+      "Segurança":  ["SESMT", "Brigada"]
+    };
+    const TURNOS = ["1º Turno", "2º Turno", "3º Turno"];
+    const LOCAIS = ["Linha 1", "Linha 2", "Armazém", "Pátio", "Doca", "Escritório"];
+    const MESES = ["01 Jan","02 Fev","03 Mar","04 Abr","05 Mai","06 Jun","07 Jul","08 Ago","09 Set","10 Out","11 Nov","12 Dez"];
+    const ORIG = [
+      [101,"Ana Souza"],[102,"Bruno Lima"],[103,"Carla Dias"],[104,"Diego Alves"],[105,"Eva Martins"],
+      [106,"Felipe Rocha"],[107,"Gabriela Nunes"],[108,"Hugo Pereira"],[109,"Inês Carvalho"],[110,"João Mendes"],
+      [111,"Karina Reis"],[112,"Lucas Pinto"],[113,"Marina Costa"],[114,"Nelson Faria"],[115,"Olívia Ramos"]
+    ];
+
+    function gerarDados(n) {
+      const linhas = [];
+      const areasNomes = Object.keys(AREAS);
+      for (let i = 1; i <= n; i++) {
+        const planta = pick(PLANTAS);
+        const area = pick(areasNomes);
+        const depto = pick(AREAS[area]);
+        const mesIdx = int(0, 11);
+        const ano = rnd() < 0.5 ? 2025 : 2026;
+        const dia = int(1, 28);
+        const abertura = `${ano}-${pad(mesIdx + 1)}-${pad(dia)}`;
+        const real = `${ano}-${pad(mesIdx + 1)}-${pad(Math.min(28, dia + int(0, 5)))}`;
+        const [oid, onome] = pick(ORIG);
+        const semana = Math.min(53, mesIdx * 4 + int(1, 4));
+        linhas.push({
+          "BOS Id": 50000 + i,
+          "Id Originador": oid,
+          "Originador": onome,
+          "Turno": pick(TURNOS),
+          "Localização": pick(LOCAIS),
+          "Data Abertura": abertura,
+          "Data Real": real,
+          "Área": area,
+          "Departamento": depto,
+          "Mês": MESES[mesIdx],
+          "Ano": ano,
+          "Semana do Ano": semana,
+          "Total OK": int(5, 50),
+          "Total NOK": int(0, 10),
+          "Planta": planta
+        });
+      }
+      return linhas;
+    }
+
+    /* ---------- Configurações de pivot (presets) ---------- */
+    const PIVOTS = {
+      area:   { group_by: ["Área", "Departamento"], split_by: ["Mês"] },
+      planta: { group_by: ["Planta", "Área"],        split_by: ["Mês"] },
+      turno:  { group_by: ["Planta", "Turno"],       split_by: [] }
+    };
+    const AGG = {
+      columns: ["Total OK", "Total NOK"],
+      aggregates: { "Total OK": "sum", "Total NOK": "sum" }
+    };
+
+    const viewer = document.getElementById("viewer");
+    let plugin = "Datagrid";
+    let pivotKey = "area";
+    let theme = "Pro Light";
+    let pivotSalvo = null; // guarda config ao entrar no modo "ver registros"
+
+    function setActive(sel, btn) {
+      document.querySelectorAll(sel).forEach((b) => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+    }
+
+    // Injeta zebra + hover no shadow DOM do datagrid (não há variável de tema p/ zebra).
+    // Retry via rAF porque o datagrid renderiza async; re-injeta quando o elemento é recriado (troca de plugin).
+    function estilizarGrid(tentativas = 15) {
+      // o datagrid pode estar no light DOM OU no shadow do viewer
+      const dg = (viewer.querySelector && viewer.querySelector("perspective-viewer-datagrid"))
+              || (viewer.shadowRoot && viewer.shadowRoot.querySelector("perspective-viewer-datagrid"));
+      if (!dg) { if (tentativas > 0) requestAnimationFrame(() => estilizarGrid(tentativas - 1)); return; }
+      const root = dg.shadowRoot || dg;   // injeta onde o regular-table está
+      if (root.querySelector("#svc-grid-style")) return;
+      const s = document.createElement("style");
+      s.id = "svc-grid-style";
+      s.textContent = `
+        /* zebra + hover */
+        regular-table tbody tr:nth-child(even) td,
+        regular-table tbody tr:nth-child(even) th { background-color: rgba(12,100,192,0.08) !important; }
+        regular-table tbody tr:hover td,
+        regular-table tbody tr:hover th { background-color: rgba(12,100,192,0.18) !important; }
+        /* cabeçalhos: zera os separadores box-shadow do tema (cinza) e usa borda branca uniforme */
+        regular-table thead th {
+          background-color: #0c64c0 !important;
+          color: #fff !important;
+          font-weight: 600 !important;
+          box-shadow: none !important;
+          border-right: 1px solid rgba(255,255,255,0.25) !important;
+          border-bottom: 1px solid rgba(255,255,255,0.25) !important;
+        }
+        regular-table thead th.rt-group-corner { background-color: #0a4f99 !important; box-shadow: none !important; }
+        /* uma única linha sólida separando o cabeçalho do corpo */
+        regular-table thead tr:last-child th { border-bottom: 2px solid #0a4f99 !important; }
+        /* esconde a faixa branca de botões "Editar" de coluna (clutter do modo settings) */
+        regular-table thead tr#psp-column-edit-buttons { display: none !important; }
+        /* gridlines no corpo (separam colunas e linhas) */
+        regular-table tbody td,
+        regular-table tbody th {
+          border-right: 1px solid #d4dae3 !important;
+          border-bottom: 1px solid #d4dae3 !important;
+        }
+        /* rótulos de grupo nas linhas (dimensões) */
+        regular-table tbody th.psp-tree-label,
+        regular-table tbody th.psp-tree-leaf {
+          font-weight: 600 !important;
+          color: #0a4f99 !important;
+        }
+      `;
+      root.appendChild(s);
+    }
+
+    async function aplicarPivot() {
+      await viewer.restore({
+        plugin,
+        ...PIVOTS[pivotKey],
+        ...AGG,
+        sort: [],
+        settings: true,
+        theme
+      });
+      estilizarGrid();
+    }
+
+    async function init() {
+      try {
+        const client = await perspective.worker();
+        const table = await client.table(gerarDados(450));
+        await customElements.whenDefined("perspective-viewer");
+        await viewer.load(table);
+        // Registra explicitamente os temas (garante a troca Claro/Escuro mesmo se a auto-detecção via CDN falhar)
+        try { await viewer.resetThemes(["Pro Light", "Pro Dark"]); } catch (_) {}
+        viewer.setAttribute("theme", theme);   // tema inicial via atributo (CSS global)
+        await aplicarPivot();
+      } catch (e) {
+        const div = document.getElementById("erro");
+        div.style.display = "block";
+        div.innerHTML = "<b>Não foi possível inicializar o Perspective.</b><br><br>" +
+          "Causa provável: a página foi aberta via <code>file://</code> e o browser bloqueou o WebAssembly/módulos.<br>" +
+          "Rode servindo localmente:<br><br><code>cd demo-perspective &amp;&amp; python3 -m http.server 8080</code><br>" +
+          "e abra <code>http://localhost:8080/widget-pivot-perspective-poc.html</code><br><br>" +
+          "Detalhe técnico: <code>" + (e && e.message ? e.message : e) + "</code>";
+        console.error(e);
+      }
+    }
+
+    /* ---------- Wiring dos controles ---------- */
+    document.querySelectorAll("[data-plugin]").forEach((btn) => btn.addEventListener("click", async () => {
+      plugin = btn.dataset.plugin;
+      pivotSalvo = null;
+      setActive("[data-plugin]", btn);
+      await aplicarPivot();
+    }));
+
+    document.querySelectorAll("[data-pivot]").forEach((btn) => btn.addEventListener("click", async () => {
+      pivotKey = btn.dataset.pivot;
+      pivotSalvo = null;
+      setActive("[data-pivot]", btn);
+      await aplicarPivot();
+    }));
+
+    document.querySelectorAll("[data-tema]").forEach((btn) => btn.addEventListener("click", async () => {
+      theme = btn.dataset.tema;
+      setActive("[data-tema]", btn);
+      // Aplica direto pelo atributo (CSS global de themes.css: perspective-viewer[theme="Pro Dark"]) —
+      // não depende do registro de tema (que falha com CSS cross-origin em cache).
+      viewer.setAttribute("theme", theme);
+      try { await viewer.restore({ theme }); } catch (_) {}
+    }));
+
+    // Drill-through: vira flat view com TODAS as colunas, filtrando nada (demonstra "ver os registros por trás")
+    document.getElementById("btn-flat").addEventListener("click", async () => {
+      pivotSalvo = await viewer.save();
+      await viewer.restore({
+        plugin: "Datagrid",
+        group_by: [],
+        split_by: [],
+        columns: ["BOS Id","Planta","Área","Departamento","Turno","Originador","Localização",
+                  "Data Abertura","Data Real","Mês","Ano","Total OK","Total NOK"],
+        aggregates: {},
+        settings: true,
+        theme
+      });
+      estilizarGrid();
+      setActive("[data-plugin]", null);
+    });
+
+    document.getElementById("btn-pivot").addEventListener("click", async () => {
+      if (pivotSalvo) { await viewer.restore(pivotSalvo); pivotSalvo = null; estilizarGrid(); }
+      else { await aplicarPivot(); }
+      setActive("[data-plugin]", document.querySelector('[data-plugin="' + plugin + '"]'));
+    });
+
+    init();
+  </script>
+</body>
+</html>
