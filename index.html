@@ -87,6 +87,11 @@
     </div>
     <div class="sep"></div>
     <div class="grp">
+      <span class="lbl">Realce</span>
+      <button id="btn-fmt">Formatação condicional</button>
+    </div>
+    <div class="sep"></div>
+    <div class="grp">
       <span class="lbl">Drill</span>
       <button id="btn-flat">Ver registros</button>
       <button id="btn-pivot">Voltar ao pivot</button>
@@ -105,8 +110,9 @@
   </main>
 
   <footer class="nota">
-    <b>* Pizza</b> = Perspective não tem pizza plana nativa; usamos <b>Sunburst</b> (donut hierárquico, mesma leitura de proporção).
-    Agregação roda no browser (WASM). Expandir grupos na tabela é o drill nativo; “Ver registros” é drill-through por filtro.
+    <b>Subtotais:</b> na Tabela agrupada, cada linha de grupo é o <b>subtotal</b> (soma do grupo) e a 1ª linha é o <b>Total geral</b> — expanda/recolha os grupos.
+    <b>Formatação condicional:</b> o botão <b>Realce</b> pinta <b>Total OK</b> (verde) e <b>Total NOK</b> (vermelho) por valor (data bars); dá pra ajustar por coluna no painel de <i>settings</i> também.
+    <b>* Pizza</b> = Sunburst (donut). Agregação roda no browser (WASM).
   </footer>
 
   <script type="module">
@@ -192,6 +198,18 @@
     let pivotKey = "area";
     let theme = "Pro Light";
     let pivotSalvo = null; // guarda config ao entrar no modo "ver registros"
+    let fmtOn = false;     // formatação condicional (data bars por valor) ligada?
+
+    // Formatação condicional do datagrid (Perspective 3.x/4.x: columns_config por coluna).
+    // Data bars auto-escalam ao min/max da coluna → realce por valor sem precisar de faixa fixa.
+    // Total NOK em vermelho (quanto maior, pior), Total OK em verde. {} limpa quando desligada.
+    function fmtConfig() {
+      const cols = fmtOn ? {
+        "Total NOK": { number_fg_mode: "bar", pos_fg_color: "#d64545", neg_fg_color: "#d64545" },
+        "Total OK":  { number_fg_mode: "bar", pos_fg_color: "#2e9e5b", neg_fg_color: "#2e9e5b" }
+      } : {};
+      return { columns_config: cols };
+    }
 
     function setActive(sel, btn) {
       document.querySelectorAll(sel).forEach((b) => b.classList.remove("active"));
@@ -250,6 +268,7 @@
         plugin,
         ...PIVOTS[pivotKey],
         ...AGG,
+        ...fmtConfig(),
         sort: [],
         settings: true,
         theme
@@ -302,6 +321,13 @@
       viewer.setAttribute("theme", theme);
       try { await viewer.restore({ theme }); } catch (_) {}
     }));
+
+    // Formatação condicional (data bars por valor) — liga/desliga e reaplica a config atual.
+    document.getElementById("btn-fmt").addEventListener("click", async () => {
+      fmtOn = !fmtOn;
+      document.getElementById("btn-fmt").classList.toggle("active", fmtOn);
+      await aplicarPivot();
+    });
 
     // Drill-through: vira flat view com TODAS as colunas, filtrando nada (demonstra "ver os registros por trás")
     document.getElementById("btn-flat").addEventListener("click", async () => {
